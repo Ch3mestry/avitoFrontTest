@@ -5,6 +5,7 @@ import ruRU from 'antd/locale/ru_RU';
 import Layout from './components/Layout';
 import AdsList from './pages/AdsList/AdsList';
 import AdView from './pages/AdView/AdView';
+import AdEdit from './pages/AdEdit/AdEdit';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -25,6 +26,7 @@ export default function App() {
               <Route index element={<Navigate to="/ads" replace />} />
               <Route path="ads" element={<AdsList />} />
               <Route path="ads/:id" element={<AdView />} />
+              <Route path="ads/:id/edit" element={<AdEdit />} />
               <Route path="*" element={<Navigate to="/ads" replace />} />
             </Route>
           </Routes>
