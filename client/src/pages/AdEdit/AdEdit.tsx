@@ -17,8 +17,17 @@ import {
   message,
   Divider,
 } from 'antd';
-import { SaveOutlined, CloseOutlined } from '@ant-design/icons';
+import {
+  SaveOutlined,
+  CloseOutlined,
+  BulbOutlined,
+  DollarOutlined,
+  CheckOutlined,
+  LoadingOutlined,
+} from '@ant-design/icons';
 import { useItem, useUpdateItem } from '../../hooks/useItems';
+import { generateDescription, suggestPrice } from '../../api/llm';
+import { CATEGORY_LABELS } from '../../types';
 import type { Category, ItemUpdatePayload } from '../../types';
 
 const DRAFT_KEY_PREFIX = 'ad_draft_';
@@ -55,6 +64,11 @@ export default function AdEdit() {
   const updateMutation = useUpdateItem(id!);
   const [form] = Form.useForm();
   const [messageApi, contextHolder] = message.useMessage();
+
+  const [aiDescription, setAiDescription] = useState<string | null>(null);
+  const [aiPrice, setAiPrice] = useState<string | null>(null);
+  const [loadingDescription, setLoadingDescription] = useState(false);
+  const [loadingPrice, setLoadingPrice] = useState(false);
   const [initialized, setInitialized] = useState(false);
 
   const category = Form.useWatch('category', form) as Category | undefined;
@@ -105,6 +119,64 @@ export default function AdEdit() {
     }
   };
 
+  const handleGenerateDescription = async () => {
+    setLoadingDescription(true);
+    setAiDescription(null);
+    try {
+      const values = form.getFieldsValue(true);
+      const { title, category, description, price: _price, ...params } = values;
+      const result = await generateDescription(
+        title,
+        CATEGORY_LABELS[category as Category] || category,
+        params,
+        description || undefined,
+      );
+      setAiDescription(result);
+    } catch {
+      messageApi.error('Не удалось сгенерировать описание');
+    } finally {
+      setLoadingDescription(false);
+    }
+  };
+
+  const handleSuggestPrice = async () => {
+    setLoadingPrice(true);
+    setAiPrice(null);
+    try {
+      const values = form.getFieldsValue(true);
+      const { title, category, description: _d, price: _p, ...params } = values;
+      const result = await suggestPrice(
+        title,
+        CATEGORY_LABELS[category as Category] || category,
+        params,
+      );
+      setAiPrice(result);
+    } catch {
+      messageApi.error('Не удалось получить рекомендацию по цене');
+    } finally {
+      setLoadingPrice(false);
+    }
+  };
+
+  const applyDescription = () => {
+    if (aiDescription) {
+      form.setFieldValue('description', aiDescription);
+      setAiDescription(null);
+      handleValuesChange();
+    }
+  };
+
+  const applyPrice = () => {
+    if (aiPrice) {
+      const num = parseInt(aiPrice.replace(/\D/g, ''), 10);
+      if (!isNaN(num)) {
+        form.setFieldValue('price', num);
+        handleValuesChange();
+      }
+      setAiPrice(null);
+    }
+  };
+
   if (isLoading) {
     return (
       <div style={{ textAlign: 'center', padding: 48 }}>
@@ -135,81 +207,143 @@ export default function AdEdit() {
         ]}
       />
 
-      <Card title="Редактирование объявления">
-        <Form
-          form={form}
-          layout="vertical"
-          onFinish={handleSubmit}
-          onValuesChange={handleValuesChange}
-        >
-          <Form.Item
-            name="category"
-            label="Категория"
-            rules={[{ required: true, message: 'Выберите категорию' }]}
-          >
-            <Select
-              options={[
-                { value: 'electronics', label: 'Электроника' },
-                { value: 'auto', label: 'Транспорт' },
-                { value: 'real_estate', label: 'Недвижимость' },
-              ]}
-            />
-          </Form.Item>
-
-          <Form.Item
-            name="title"
-            label="Название"
-            rules={[{ required: true, message: 'Введите название' }]}
-          >
-            <Input maxLength={200} />
-          </Form.Item>
-
-          <Form.Item
-            name="price"
-            label="Цена (₽)"
-            rules={[{ required: true, message: 'Укажите цену' }]}
-          >
-            <InputNumber
-              style={{ width: '100%' }}
-              min={0}
-              formatter={(value) =>
-                `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
-              }
-              parser={(value) => Number(value?.replace(/\s/g, '') || 0) as unknown as 0}
-            />
-          </Form.Item>
-
-          <Divider>Характеристики</Divider>
-          {renderCategoryFields(category)}
-
-          <Form.Item
-            name="description"
-            label={`Описание (${descriptionValue?.length || 0} символов)`}
-          >
-            <Input.TextArea rows={4} maxLength={3000} showCount />
-          </Form.Item>
-
-          <Space>
-            <Button
-              type="primary"
-              htmlType="submit"
-              icon={<SaveOutlined />}
-              loading={updateMutation.isPending}
+      <Row gutter={24}>
+        <Col xs={24} lg={16}>
+          <Card title="Редактирование объявления">
+            <Form
+              form={form}
+              layout="vertical"
+              onFinish={handleSubmit}
+              onValuesChange={handleValuesChange}
             >
-              Сохранить
-            </Button>
-            <Button
-              icon={<CloseOutlined />}
-              onClick={() => {
-                clearDraft(id!);
-                navigate(`/ads/${id}`);
-              }}
-            >
-              Отменить
-            </Button>
-          </Space>
-        </Form>
-      </Card>
+              <Form.Item
+                name="category"
+                label="Категория"
+                rules={[{ required: true, message: 'Выберите категорию' }]}
+              >
+                <Select
+                  options={[
+                    { value: 'electronics', label: 'Электроника' },
+                    { value: 'auto', label: 'Транспорт' },
+                    { value: 'real_estate', label: 'Недвижимость' },
+                  ]}
+                />
+              </Form.Item>
+
+              <Form.Item
+                name="title"
+                label="Название"
+                rules={[{ required: true, message: 'Введите название' }]}
+              >
+                <Input maxLength={200} />
+              </Form.Item>
+
+              <Form.Item
+                name="price"
+                label="Цена (₽)"
+                rules={[{ required: true, message: 'Укажите цену' }]}
+              >
+                <InputNumber
+                  style={{ width: '100%' }}
+                  min={0}
+                  formatter={(value) =>
+                    `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
+                  }
+                  parser={(value) => Number(value?.replace(/\s/g, '') || 0) as unknown as 0}
+                />
+              </Form.Item>
+
+              <Divider>Характеристики</Divider>
+              {renderCategoryFields(category)}
+
+              <Form.Item
+                name="description"
+                label={`Описание (${descriptionValue?.length || 0} символов)`}
+              >
+                <Input.TextArea rows={4} maxLength={3000} showCount />
+              </Form.Item>
+
+              <Space>
+                <Button
+                  type="primary"
+                  htmlType="submit"
+                  icon={<SaveOutlined />}
+                  loading={updateMutation.isPending}
+                >
+                  Сохранить
+                </Button>
+                <Button
+                  icon={<CloseOutlined />}
+                  onClick={() => {
+                    clearDraft(id!);
+                    navigate(`/ads/${id}`);
+                  }}
+                >
+                  Отменить
+                </Button>
+              </Space>
+            </Form>
+          </Card>
+        </Col>
+
+        <Col xs={24} lg={8}>
+          <Card title="AI-ассистент" style={{ marginBottom: 16 }}>
+            <Space direction="vertical" style={{ width: '100%' }}>
+              <Button
+                icon={loadingDescription ? <LoadingOutlined /> : <BulbOutlined />}
+                onClick={handleGenerateDescription}
+                loading={loadingDescription}
+                block
+              >
+                {descriptionValue ? 'Улучшить описание' : 'Придумать описание'}
+              </Button>
+
+              {aiDescription && (
+                <Card size="small" style={{ background: '#f6ffed' }}>
+                  <Typography.Paragraph style={{ marginBottom: 8 }}>
+                    {aiDescription}
+                  </Typography.Paragraph>
+                  <Button
+                    type="primary"
+                    size="small"
+                    icon={<CheckOutlined />}
+                    onClick={applyDescription}
+                  >
+                    Применить
+                  </Button>
+                </Card>
+              )}
+
+              <Divider />
+
+              <Button
+                icon={loadingPrice ? <LoadingOutlined /> : <DollarOutlined />}
+                onClick={handleSuggestPrice}
+                loading={loadingPrice}
+                block
+              >
+                Узнать рыночную цену
+              </Button>
+
+              {aiPrice && (
+                <Card size="small" style={{ background: '#e6f7ff' }}>
+                  <Typography.Paragraph style={{ marginBottom: 8 }}>
+                    Рекомендуемая цена: <strong>{aiPrice} ₽</strong>
+                  </Typography.Paragraph>
+                  <Button
+                    type="primary"
+                    size="small"
+                    icon={<CheckOutlined />}
+                    onClick={applyPrice}
+                  >
+                    Применить
+                  </Button>
+                </Card>
+              )}
+            </Space>
+          </Card>
+        </Col>
+      </Row>
     </div>
   );
 }
