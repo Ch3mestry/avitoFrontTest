@@ -1,13 +1,33 @@
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ConfigProvider } from 'antd';
 import ruRU from 'antd/locale/ru_RU';
+import Layout from './components/Layout';
+import AdsList from './pages/AdsList/AdsList';
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      refetchOnWindowFocus: false,
+    },
+  },
+});
 
 export default function App() {
   return (
-    <ConfigProvider locale={ruRU}>
-      <div style={{ padding: 24, textAlign: 'center' }}>
-        <h1>Авито — Личный кабинет</h1>
-        <p>Приложение в разработке</p>
-      </div>
-    </ConfigProvider>
+    <QueryClientProvider client={queryClient}>
+      <ConfigProvider locale={ruRU}>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/" element={<Layout />}>
+              <Route index element={<Navigate to="/ads" replace />} />
+              <Route path="ads" element={<AdsList />} />
+              <Route path="*" element={<Navigate to="/ads" replace />} />
+            </Route>
+          </Routes>
+        </BrowserRouter>
+      </ConfigProvider>
+    </QueryClientProvider>
   );
 }
