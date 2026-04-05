@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   Typography,
@@ -29,6 +29,12 @@ import { useItem, useUpdateItem } from '../../hooks/useItems';
 import { generateDescription, suggestPrice } from '../../api/llm';
 import { CATEGORY_LABELS } from '../../types';
 import type { Category, ItemUpdatePayload } from '../../types';
+
+const CATEGORY_PARAM_FIELDS: Record<Category, string[]> = {
+  auto: ['brand', 'model', 'yearOfManufacture', 'transmission', 'mileage', 'enginePower'],
+  real_estate: ['type', 'address', 'area', 'floor'],
+  electronics: ['type', 'brand', 'model', 'condition', 'color'],
+};
 
 const DRAFT_KEY_PREFIX = 'ad_draft_';
 
@@ -71,6 +77,13 @@ export default function AdEdit() {
   const [loadingDescription, setLoadingDescription] = useState(false);
   const [loadingPrice, setLoadingPrice] = useState(false);
   const [initialized, setInitialized] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
 
   const category = Form.useWatch('category', form) as Category | undefined;
   const descriptionValue = Form.useWatch('description', form) as string | undefined;
@@ -94,20 +107,52 @@ export default function AdEdit() {
     setInitialized(true);
   }, [item, id, form, initialized, messageApi]);
 
+  const prevCategoryRef = useRef<Category | undefined>(category);
+
+  useEffect(() => {
+    if (!initialized || !category || category === prevCategoryRef.current) {
+      prevCategoryRef.current = category;
+      return;
+    }
+
+    const oldFields = prevCategoryRef.current
+      ? CATEGORY_PARAM_FIELDS[prevCategoryRef.current]
+      : [];
+    const newFields = CATEGORY_PARAM_FIELDS[category];
+    const toClear = oldFields.filter((f) => !newFields.includes(f));
+
+    if (toClear.length > 0) {
+      const reset: Record<string, undefined> = {};
+      toClear.forEach((f) => {
+        reset[f] = undefined;
+      });
+      form.setFieldsValue(reset);
+    }
+
+    prevCategoryRef.current = category;
+  }, [category, form, initialized]);
+
   const handleValuesChange = useCallback(() => {
     const values = form.getFieldsValue(true);
     saveDraft(id!, values);
   }, [form, id]);
 
   const handleSubmit = async (values: Record<string, unknown>) => {
-    const { category, title, description, price, ...paramFields } = values;
+    const cat = values.category as Category;
+    const allowedFields = CATEGORY_PARAM_FIELDS[cat] || [];
+    const params: Record<string, unknown> = {};
+    for (const field of allowedFields) {
+      if (values[field] !== undefined && values[field] !== null && values[field] !== '') {
+        params[field] = values[field];
+      }
+    }
 
     const payload: ItemUpdatePayload = {
-      category: category as Category,
-      title: title as string,
-      description: (description as string) || undefined,
-      price: price as number,
-      params: paramFields,
+      category: cat,
+      title: values.title as string,
+      description: (values.description as string) || undefined,
+      price: values.price as number,
+      params,
     };
 
     try {
@@ -120,40 +165,65 @@ export default function AdEdit() {
     }
   };
 
+  const getFormParamsForLLM = () => {
+    const values = form.getFieldsValue(true);
+    const cat = values.category as Category;
+    const fields = CATEGORY_PARAM_FIELDS[cat] || [];
+    const params: Record<string, unknown> = {};
+    for (const field of fields) {
+      if (values[field] !== undefined && values[field] !== '') {
+        params[field] = values[field];
+      }
+    }
+    return { title: values.title, category: cat, description: values.description, params };
+  };
+
   const handleGenerateDescription = async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setLoadingDescription(true);
     setAiDescription(null);
     try {
-      const values = form.getFieldsValue(true);
-      const { title, category, description, price: _price, ...params } = values;
+      const { title, category: cat, description, params } = getFormParamsForLLM();
       const result = await generateDescription(
         title,
-        CATEGORY_LABELS[category as Category] || category,
+        CATEGORY_LABELS[cat] || cat,
         params,
         description || undefined,
+        controller.signal,
       );
       setAiDescription(result);
     } catch {
-      messageApi.error('Не удалось сгенерировать описание');
+      if (!controller.signal.aborted) {
+        messageApi.error('Не удалось сгенерировать описание');
+      }
     } finally {
       setLoadingDescription(false);
     }
   };
 
   const handleSuggestPrice = async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setLoadingPrice(true);
     setAiPrice(null);
     try {
-      const values = form.getFieldsValue(true);
-      const { title, category, description: _d, price: _p, ...params } = values;
+      const { title, category: cat, params } = getFormParamsForLLM();
       const result = await suggestPrice(
         title,
-        CATEGORY_LABELS[category as Category] || category,
+        CATEGORY_LABELS[cat] || cat,
         params,
+        controller.signal,
       );
       setAiPrice(result);
     } catch {
-      messageApi.error('Не удалось получить рекомендацию по цене');
+      if (!controller.signal.aborted) {
+        messageApi.error('Не удалось получить рекомендацию по цене');
+      }
     } finally {
       setLoadingPrice(false);
     }
@@ -257,10 +327,7 @@ export default function AdEdit() {
               <Divider>Характеристики</Divider>
               {renderCategoryFields(category)}
 
-              <Form.Item
-                name="description"
-                label={`Описание (${descriptionValue?.length || 0} символов)`}
-              >
+              <Form.Item name="description" label="Описание">
                 <Input.TextArea rows={4} maxLength={3000} showCount />
               </Form.Item>
 
