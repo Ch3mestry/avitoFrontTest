@@ -23,12 +23,15 @@ export async function fetchItems(
   return data;
 }
 
-export async function fetchItem(id: string, signal?: AbortSignal): Promise<ItemDetail> {
+export async function fetchItem(id: number, signal?: AbortSignal): Promise<ItemDetail> {
   const { data } = await api.get<ItemDetail>(`/items/${id}`, { signal });
   return data;
 }
 
-export async function updateItem(id: string, payload: ItemUpdatePayload): Promise<ItemDetail> {
-  const { data } = await api.put<ItemDetail>(`/items/${id}`, payload);
+export async function updateItem(
+  id: number,
+  payload: ItemUpdatePayload,
+): Promise<{ success: boolean }> {
+  const { data } = await api.put<{ success: boolean }>(`/items/${id}`, payload);
   return data;
 }

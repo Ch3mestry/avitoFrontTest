@@ -60,8 +60,9 @@ function clearDraft(id: string) {
 export default function AdEdit() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { data: item, isLoading, isError, error } = useItem(id!);
-  const updateMutation = useUpdateItem(id!);
+  const numericId = Number(id);
+  const { data: item, isLoading, isError, error } = useItem(numericId);
+  const updateMutation = useUpdateItem(numericId);
   const [form] = Form.useForm();
   const [messageApi, contextHolder] = message.useMessage();
 
