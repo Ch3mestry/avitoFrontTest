@@ -27,22 +27,21 @@ export type ElectronicsParams = {
 export type ItemParams = AutoParams | RealEstateParams | ElectronicsParams;
 
 export interface Item {
-  id: string;
+  id: number;
   category: Category;
   title: string;
   description?: string;
-  price: number;
-  imageUrl?: string;
+  price: number | null;
   createdAt: string;
+  updatedAt: string;
   params: ItemParams;
 }
 
 export interface ItemListItem {
-  id: string;
+  id: number;
   category: Category;
   title: string;
-  price: number;
-  imageUrl?: string;
+  price: number | null;
   needsRevision: boolean;
 }
 
@@ -69,7 +68,7 @@ export interface ItemsQueryParams {
   skip?: number;
   needsRevision?: boolean;
   categories?: Category[];
-  sortColumn?: 'title' | 'createdAt' | 'price';
+  sortColumn?: 'title' | 'createdAt';
   sortDirection?: 'asc' | 'desc';
 }
 

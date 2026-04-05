@@ -56,7 +56,7 @@ export default function AdsList() {
   };
 
   const handleSortChange = (value: string) => {
-    const [col, dir] = value.split('_') as [typeof sortColumn, typeof sortDirection];
+    const [col, dir] = value.split('_') as ['title' | 'createdAt', 'asc' | 'desc'];
     setSort(col, dir);
   };
 
@@ -91,8 +91,6 @@ export default function AdsList() {
             options={[
               { value: 'createdAt_desc', label: 'Сначала новые' },
               { value: 'createdAt_asc', label: 'Сначала старые' },
-              { value: 'price_asc', label: 'Цена: по возрастанию' },
-              { value: 'price_desc', label: 'Цена: по убыванию' },
               { value: 'title_asc', label: 'Название: А-Я' },
               { value: 'title_desc', label: 'Название: Я-А' },
             ]}

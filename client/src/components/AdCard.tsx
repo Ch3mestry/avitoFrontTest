@@ -1,4 +1,4 @@
-import { Card, Tag, Typography, Image } from 'antd';
+import { Card, Tag, Typography } from 'antd';
 import { WarningOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import type { ItemListItem } from '../types';
@@ -21,15 +21,6 @@ export default function AdCard({ item }: AdCardProps) {
     <Card
       hoverable
       onClick={() => navigate(`/ads/${item.id}`)}
-      cover={
-        <Image
-          alt={item.title}
-          src={item.imageUrl}
-          fallback="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMzAwIiBoZWlnaHQ9IjIwMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iMzAwIiBoZWlnaHQ9IjIwMCIgZmlsbD0iI2YwZjBmMCIvPjx0ZXh0IHg9IjUwJSIgeT0iNTAlIiBkb21pbmFudC1iYXNlbGluZT0ibWlkZGxlIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBmb250LXNpemU9IjE0IiBmaWxsPSIjOTk5Ij7QndC10YIg0YTQvtGC0L48L3RleHQ+PC9zdmc+"
-          preview={false}
-          style={{ height: 180, objectFit: 'cover' }}
-        />
-      }
       styles={{ body: { padding: 16 } }}
     >
       <Tag color={CATEGORY_COLORS[item.category]}>{CATEGORY_LABELS[item.category]}</Tag>
@@ -42,7 +33,7 @@ export default function AdCard({ item }: AdCardProps) {
         {item.title}
       </Typography.Title>
       <Typography.Text strong style={{ fontSize: 16 }}>
-        {item.price.toLocaleString('ru-RU')} ₽
+        {item.price !== null ? `${item.price.toLocaleString('ru-RU')} ₽` : 'Цена не указана'}
       </Typography.Text>
     </Card>
   );

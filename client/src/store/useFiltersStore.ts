@@ -5,14 +5,14 @@ interface FiltersState {
   search: string;
   categories: Category[];
   needsRevision: boolean;
-  sortColumn: 'title' | 'createdAt' | 'price';
+  sortColumn: 'title' | 'createdAt';
   sortDirection: 'asc' | 'desc';
   page: number;
 
   setSearch: (search: string) => void;
   toggleCategory: (category: Category) => void;
   setNeedsRevision: (value: boolean) => void;
-  setSort: (column: 'title' | 'createdAt' | 'price', direction: 'asc' | 'desc') => void;
+  setSort: (column: 'title' | 'createdAt', direction: 'asc' | 'desc') => void;
   setPage: (page: number) => void;
   resetFilters: () => void;
 }

@@ -19,15 +19,15 @@ export function useItemsList(params: ItemsQueryParams) {
   });
 }
 
-export function useItem(id: string) {
+export function useItem(id: number) {
   return useQuery({
     queryKey: ['item', id],
     queryFn: ({ signal }) => fetchItem(id, signal),
-    enabled: !!id,
+    enabled: !isNaN(id),
   });
 }
 
-export function useUpdateItem(id: string) {
+export function useUpdateItem(id: number) {
   const queryClient = useQueryClient();
 
   return useMutation({
