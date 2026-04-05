@@ -260,7 +260,7 @@ export default function AdEdit() {
     return (
       <Alert
         type="error"
-        message="Ошибка загрузки"
+        title="Ошибка загрузки"
         description={error?.message || 'Объявление не найдено'}
       />
     );
@@ -356,7 +356,7 @@ export default function AdEdit() {
 
         <Col xs={24} lg={8}>
           <Card title="AI-ассистент" style={{ marginBottom: 16 }}>
-            <Space direction="vertical" style={{ width: '100%' }}>
+            <Space orientation="vertical" style={{ width: '100%' }}>
               <Button
                 icon={loadingDescription ? <LoadingOutlined /> : <BulbOutlined />}
                 onClick={handleGenerateDescription}

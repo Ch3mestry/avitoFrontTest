@@ -142,7 +142,7 @@ export default function AdsList() {
           {isError && (
             <Alert
               type="error"
-              message="Ошибка загрузки"
+              title="Ошибка загрузки"
               description={error?.message || 'Не удалось загрузить объявления'}
               style={{ marginBottom: 16 }}
             />

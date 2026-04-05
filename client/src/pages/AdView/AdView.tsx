@@ -107,7 +107,7 @@ export default function AdView() {
     return (
       <Alert
         type="error"
-        message="Ошибка загрузки"
+        title="Ошибка загрузки"
         description={error?.message || 'Объявление не найдено'}
       />
     );
@@ -134,7 +134,7 @@ export default function AdView() {
       <Card>
         <Row gutter={[24, 24]}>
           <Col xs={24} md={14}>
-            <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+            <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
               <div>
                 <Tag color="blue">{CATEGORY_LABELS[item.category]}</Tag>
                 <Typography.Title level={3} style={{ marginTop: 8 }}>
@@ -155,7 +155,7 @@ export default function AdView() {
                   type="warning"
                   icon={<WarningOutlined />}
                   showIcon
-                  message="Требуются доработки"
+                  title="Требуются доработки"
                   description={`Незаполненные поля: ${emptyFields.join(', ')}`}
                 />
               )}
