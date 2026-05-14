@@ -1,0 +1,23 @@
+{
+  "name": "avito",
+  "version": "1.0.0",
+  "description": "Личный кабинет продавца с AI-ассистентом — монорепозиторий клиента и сервера.",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "install:all": "npm --prefix server install && npm --prefix client install",
+    "dev": "concurrently -n server,client -c yellow,cyan \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "start:server": "npm --prefix server start",
+    "build": "npm --prefix client run build",
+    "lint": "npm --prefix client run lint",
+    "typecheck": "npm --prefix server run typecheck && npm --prefix client run typecheck",
+    "format": "npm --prefix client run format"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.0"
+  }
+}

@@ -2,28 +2,33 @@ import Fastify from 'fastify';
 
 import items from 'data/items.json' with { type: 'json' };
 import { Item } from 'src/types.ts';
-import { ItemsGetInQuerySchema, ItemUpdateInSchema } from 'src/validation.ts';
+import { ItemCreateInSchema, ItemsGetInQuerySchema, ItemUpdateInSchema } from 'src/validation.ts';
 import { treeifyError, ZodError } from 'zod';
 import { doesItemNeedRevision } from './src/utils.ts';
 
 const ITEMS = items as Item[];
 
+const isDev = process.env.NODE_ENV !== 'production';
+const corsOrigin = process.env.CORS_ORIGIN ?? '*';
+const mockLatencyMaxMs = Number(process.env.MOCK_LATENCY_MAX_MS) || 0;
+
 const fastify = Fastify({
-  logger: true,
+  logger: { level: process.env.LOG_LEVEL ?? (isDev ? 'info' : 'warn') },
 });
 
 await fastify.register((await import('@fastify/middie')).default);
 
-// Искуственная задержка ответов, чтобы можно было протестировать состояния загрузки
-fastify.use((_, __, next) =>
-  new Promise(res => setTimeout(res, 300 + Math.random() * 700)).then(next),
-);
+if (mockLatencyMaxMs > 0) {
+  fastify.use((_, __, next) =>
+    new Promise(res => setTimeout(res, Math.random() * mockLatencyMaxMs)).then(next),
+  );
+}
 
-// Настройка CORS
 fastify.use((_, reply, next) => {
-  reply.setHeader('Access-Control-Allow-Origin', '*');
+  reply.setHeader('Access-Control-Allow-Origin', corsOrigin);
   reply.setHeader('Access-Control-Allow-Methods', 'GET, PUT, POST, DELETE, OPTIONS');
   reply.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  if (corsOrigin !== '*') reply.setHeader('Vary', 'Origin');
   next();
 });
 
@@ -166,13 +171,86 @@ fastify.put<ItemUpdateRequest>('/items/:id', (request, reply) => {
   }
 });
 
-const port = Number(process.env.PORT) || 8080;
+fastify.post('/items', (request, reply) => {
+  try {
+    const parsedData = ItemCreateInSchema.parse(request.body);
+    const maxId = ITEMS.reduce((acc, item) => (item.id > acc ? item.id : acc), 0);
+    const now = new Date().toISOString();
 
-fastify.listen({ port }, function (err, _address) {
+    const newItem = {
+      id: maxId + 1,
+      createdAt: now,
+      updatedAt: now,
+      ...parsedData,
+    } as Item;
+
+    ITEMS.push(newItem);
+
+    reply.status(201).send({
+      ...newItem,
+      needsRevision: doesItemNeedRevision(newItem),
+    });
+  } catch (error) {
+    if (error instanceof ZodError) {
+      reply.status(400).send({ success: false, error: treeifyError(error) });
+      return;
+    }
+
+    throw error;
+  }
+});
+
+interface ItemDeleteRequest extends Fastify.RequestGenericInterface {
+  Params: {
+    id: string;
+  };
+}
+
+fastify.delete<ItemDeleteRequest>('/items/:id', (request, reply) => {
+  const itemId = Number(request.params.id);
+
+  if (!Number.isFinite(itemId)) {
+    reply
+      .status(400)
+      .send({ success: false, error: 'Item ID path param should be a number' });
+    return;
+  }
+
+  const itemIndex = ITEMS.findIndex(item => item.id === itemId);
+
+  if (itemIndex === -1) {
+    reply
+      .status(404)
+      .send({ success: false, error: "Item with requested id doesn't exist" });
+    return;
+  }
+
+  ITEMS.splice(itemIndex, 1);
+  return { success: true };
+});
+
+const port = Number(process.env.PORT) || 8080;
+const host = process.env.HOST ?? '0.0.0.0';
+
+fastify.listen({ port, host }, function (err, address) {
   if (err) {
     fastify.log.error(err);
     process.exit(1);
   }
 
-  fastify.log.debug(`Server is listening on port ${port}`);
+  fastify.log.info(`Server is listening on ${address}`);
 });
+
+const shutdown = async (signal: NodeJS.Signals) => {
+  fastify.log.info(`Received ${signal}, shutting down`);
+  try {
+    await fastify.close();
+    process.exit(0);
+  } catch (err) {
+    fastify.log.error(err);
+    process.exit(1);
+  }
+};
+
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);

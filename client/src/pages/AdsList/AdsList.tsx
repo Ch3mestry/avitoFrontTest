@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Typography,
   Input,
@@ -8,15 +9,17 @@ import {
   Checkbox,
   Button,
   Pagination,
-  Spin,
+  Skeleton,
   Empty,
   Alert,
   Card,
 } from 'antd';
-import { SearchOutlined, ClearOutlined } from '@ant-design/icons';
+import { SearchOutlined, ClearOutlined, PlusOutlined } from '@ant-design/icons';
 import AdCard from '../../components/AdCard';
 import { useItemsList } from '../../hooks/useItems';
 import { useFiltersStore } from '../../store/useFiltersStore';
+import { useFiltersUrlSync } from '../../hooks/useFiltersUrlSync';
+import { useDebounce } from '../../hooks/useDebounce';
 import type { Category } from '../../types';
 import { CATEGORY_LABELS } from '../../types';
 
@@ -24,6 +27,9 @@ const PAGE_SIZE = 10;
 const CATEGORIES: Category[] = ['electronics', 'auto', 'real_estate'];
 
 export default function AdsList() {
+  useFiltersUrlSync();
+  const navigate = useNavigate();
+
   const {
     search,
     categories,
@@ -40,6 +46,18 @@ export default function AdsList() {
   } = useFiltersStore();
 
   const [searchInput, setSearchInput] = useState(search);
+  const debouncedSearch = useDebounce(searchInput, 300);
+
+  useEffect(() => {
+    setSearchInput(search);
+  }, [search]);
+
+  useEffect(() => {
+    if (debouncedSearch !== search) {
+      setSearch(debouncedSearch);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearch]);
 
   const { data, isLoading, isError, error } = useItemsList({
     q: search || undefined,
@@ -50,10 +68,6 @@ export default function AdsList() {
     limit: PAGE_SIZE,
     skip: (page - 1) * PAGE_SIZE,
   });
-
-  const handleSearch = () => {
-    setSearch(searchInput);
-  };
 
   const handleSortChange = (value: string) => {
     const [col, dir] = value.split('_') as ['title' | 'createdAt', 'asc' | 'desc'];
@@ -66,6 +80,13 @@ export default function AdsList() {
         <Typography.Title level={3} style={{ margin: 0 }}>
           Мои объявления{data ? ` (${data.total})` : ''}
         </Typography.Title>
+        <Button
+          type="primary"
+          icon={<PlusOutlined />}
+          onClick={() => navigate('/ads/new')}
+        >
+          Создать объявление
+        </Button>
       </Row>
 
       <Row gutter={16} style={{ marginBottom: 24 }}>
@@ -75,12 +96,7 @@ export default function AdsList() {
             prefix={<SearchOutlined />}
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            onPressEnter={handleSearch}
             allowClear
-            onClear={() => {
-              setSearchInput('');
-              setSearch('');
-            }}
           />
         </Col>
         <Col>
@@ -134,9 +150,15 @@ export default function AdsList() {
 
         <Col xs={24} md={18}>
           {isLoading && (
-            <div style={{ textAlign: 'center', padding: 48 }}>
-              <Spin size="large" />
-            </div>
+            <Row gutter={[16, 16]}>
+              {Array.from({ length: 6 }).map((_, i) => (
+                <Col key={i} xs={24} sm={12} lg={8}>
+                  <Card>
+                    <Skeleton active paragraph={{ rows: 2 }} />
+                  </Card>
+                </Col>
+              ))}
+            </Row>
           )}
 
           {isError && (

@@ -1,37 +1,79 @@
-import axios from 'axios';
-
 const OLLAMA_URL = '/ollama/api/generate';
 
-interface OllamaResponse {
+interface OllamaChunk {
   response: string;
+  done: boolean;
 }
 
-async function queryLLM(prompt: string, signal?: AbortSignal): Promise<string> {
-  const { data } = await axios.post<OllamaResponse>(
-    OLLAMA_URL,
-    {
-      model: 'llama3',
-      prompt,
-      stream: false,
-    },
-    { signal, timeout: 120000 },
-  );
+export interface StreamOptions {
+  onChunk?: (textSoFar: string) => void;
+  signal?: AbortSignal;
+}
 
-  return data.response.trim();
+async function streamLLM(prompt: string, options: StreamOptions = {}): Promise<string> {
+  const { onChunk, signal } = options;
+
+  const response = await fetch(OLLAMA_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: 'llama3', prompt, stream: true }),
+    signal,
+  });
+
+  if (!response.ok || !response.body) {
+    throw new Error(`Ollama responded with ${response.status}`);
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let acc = '';
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() ?? '';
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        try {
+          const chunk: OllamaChunk = JSON.parse(trimmed);
+          if (chunk.response) {
+            acc += chunk.response;
+            onChunk?.(acc);
+          }
+        } catch {
+          // skip malformed lines
+        }
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  return acc.trim();
+}
+
+function buildParamsString(params: Record<string, unknown>): string {
+  return Object.entries(params)
+    .filter(([, v]) => v !== undefined && v !== '')
+    .map(([k, v]) => `${k}: ${v}`)
+    .join(', ');
 }
 
 export async function generateDescription(
   title: string,
   category: string,
   params: Record<string, unknown>,
-  currentDescription?: string,
-  signal?: AbortSignal,
+  currentDescription: string | undefined,
+  options: StreamOptions = {},
 ): Promise<string> {
-  const paramsStr = Object.entries(params)
-    .filter(([, v]) => v !== undefined && v !== '')
-    .map(([k, v]) => `${k}: ${v}`)
-    .join(', ');
-
+  const paramsStr = buildParamsString(params);
   const action = currentDescription ? 'Улучши' : 'Придумай';
 
   const prompt = `${action} описание для объявления на сайте Авито.
@@ -47,19 +89,16 @@ ${currentDescription ? `Текущее описание: ${currentDescription}` 
 - Не используй заголовки, списки и markdown-разметку
 - Ответь ТОЛЬКО текстом описания, без пояснений`;
 
-  return queryLLM(prompt, signal);
+  return streamLLM(prompt, options);
 }
 
 export async function suggestPrice(
   title: string,
   category: string,
   params: Record<string, unknown>,
-  signal?: AbortSignal,
+  options: StreamOptions = {},
 ): Promise<string> {
-  const paramsStr = Object.entries(params)
-    .filter(([, v]) => v !== undefined && v !== '')
-    .map(([k, v]) => `${k}: ${v}`)
-    .join(', ');
+  const paramsStr = buildParamsString(params);
 
   const prompt = `Подскажи рыночную цену для товара на Авито.
 Название: ${title}
@@ -71,5 +110,5 @@ export async function suggestPrice(
 - Без символов валюты, пробелов и пояснений
 - Только число`;
 
-  return queryLLM(prompt, signal);
+  return streamLLM(prompt, options);
 }

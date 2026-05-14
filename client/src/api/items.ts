@@ -1,5 +1,11 @@
 import axios from 'axios';
-import type { ItemDetail, ItemsQueryParams, ItemsResponse, ItemUpdatePayload } from '../types';
+import type {
+  ItemCreatePayload,
+  ItemDetail,
+  ItemsQueryParams,
+  ItemsResponse,
+  ItemUpdatePayload,
+} from '../types';
 
 const api = axios.create({
   baseURL: '/api',
@@ -33,5 +39,15 @@ export async function updateItem(
   payload: ItemUpdatePayload,
 ): Promise<{ success: boolean }> {
   const { data } = await api.put<{ success: boolean }>(`/items/${id}`, payload);
+  return data;
+}
+
+export async function createItem(payload: ItemCreatePayload): Promise<ItemDetail> {
+  const { data } = await api.post<ItemDetail>('/items', payload);
+  return data;
+}
+
+export async function deleteItem(id: number): Promise<{ success: boolean }> {
+  const { data } = await api.delete<{ success: boolean }>(`/items/${id}`);
   return data;
 }

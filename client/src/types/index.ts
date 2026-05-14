@@ -62,6 +62,8 @@ export interface ItemUpdatePayload {
   params: ItemParams;
 }
 
+export type ItemCreatePayload = ItemUpdatePayload;
+
 export interface ItemsQueryParams {
   q?: string;
   limit?: number;

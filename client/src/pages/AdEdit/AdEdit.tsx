@@ -7,7 +7,7 @@ import {
   Input,
   InputNumber,
   Select,
-  Spin,
+  Skeleton,
   Alert,
   Space,
   Breadcrumb,
@@ -16,6 +16,7 @@ import {
   Col,
   message,
   Divider,
+  Tag,
 } from 'antd';
 import {
   SaveOutlined,
@@ -24,11 +25,13 @@ import {
   DollarOutlined,
   CheckOutlined,
   LoadingOutlined,
+  RobotOutlined,
 } from '@ant-design/icons';
 import { useItem, useUpdateItem } from '../../hooks/useItems';
 import { generateDescription, suggestPrice } from '../../api/llm';
 import { CATEGORY_LABELS } from '../../types';
 import type { Category, ItemUpdatePayload } from '../../types';
+import PhotoUploader from '../../components/PhotoUploader';
 
 const CATEGORY_PARAM_FIELDS: Record<Category, string[]> = {
   auto: ['brand', 'model', 'yearOfManufacture', 'transmission', 'mileage', 'enginePower'],
@@ -37,6 +40,7 @@ const CATEGORY_PARAM_FIELDS: Record<Category, string[]> = {
 };
 
 const DRAFT_KEY_PREFIX = 'ad_draft_';
+const AI_FLAG_KEY_PREFIX = 'ad_ai_desc_';
 
 function getDraftKey(id: string) {
   return `${DRAFT_KEY_PREFIX}${id}`;
@@ -63,6 +67,16 @@ function clearDraft(id: string) {
   localStorage.removeItem(getDraftKey(id));
 }
 
+function setAiFlag(id: string, value: boolean) {
+  const key = `${AI_FLAG_KEY_PREFIX}${id}`;
+  if (value) localStorage.setItem(key, '1');
+  else localStorage.removeItem(key);
+}
+
+function loadAiFlag(id: string): boolean {
+  return localStorage.getItem(`${AI_FLAG_KEY_PREFIX}${id}`) === '1';
+}
+
 export default function AdEdit() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -77,6 +91,8 @@ export default function AdEdit() {
   const [loadingDescription, setLoadingDescription] = useState(false);
   const [loadingPrice, setLoadingPrice] = useState(false);
   const [initialized, setInitialized] = useState(false);
+  const [isAiDescription, setIsAiDescription] = useState(false);
+  const lastAppliedAiTextRef = useRef<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -104,6 +120,7 @@ export default function AdEdit() {
         ...flattenParams(item.params as Record<string, unknown>),
       });
     }
+    setIsAiDescription(loadAiFlag(id!));
     setInitialized(true);
   }, [item, id, form, initialized, messageApi]);
 
@@ -131,6 +148,14 @@ export default function AdEdit() {
 
     prevCategoryRef.current = category;
   }, [category, form, initialized]);
+
+  useEffect(() => {
+    if (!initialized || !isAiDescription) return;
+    if (descriptionValue !== lastAppliedAiTextRef.current) {
+      setIsAiDescription(false);
+      setAiFlag(id!, false);
+    }
+  }, [descriptionValue, initialized, isAiDescription, id]);
 
   const handleValuesChange = useCallback(() => {
     const values = form.getFieldsValue(true);
@@ -184,7 +209,7 @@ export default function AdEdit() {
     abortRef.current = controller;
 
     setLoadingDescription(true);
-    setAiDescription(null);
+    setAiDescription('');
     try {
       const { title, category: cat, description, params } = getFormParamsForLLM();
       const result = await generateDescription(
@@ -192,12 +217,16 @@ export default function AdEdit() {
         CATEGORY_LABELS[cat] || cat,
         params,
         description || undefined,
-        controller.signal,
+        {
+          signal: controller.signal,
+          onChunk: (text) => setAiDescription(text),
+        },
       );
       setAiDescription(result);
     } catch {
       if (!controller.signal.aborted) {
         messageApi.error('Не удалось сгенерировать описание');
+        setAiDescription(null);
       }
     } finally {
       setLoadingDescription(false);
@@ -210,19 +239,18 @@ export default function AdEdit() {
     abortRef.current = controller;
 
     setLoadingPrice(true);
-    setAiPrice(null);
+    setAiPrice('');
     try {
       const { title, category: cat, params } = getFormParamsForLLM();
-      const result = await suggestPrice(
-        title,
-        CATEGORY_LABELS[cat] || cat,
-        params,
-        controller.signal,
-      );
+      const result = await suggestPrice(title, CATEGORY_LABELS[cat] || cat, params, {
+        signal: controller.signal,
+        onChunk: (text) => setAiPrice(text),
+      });
       setAiPrice(result);
     } catch {
       if (!controller.signal.aborted) {
         messageApi.error('Не удалось получить рекомендацию по цене');
+        setAiPrice(null);
       }
     } finally {
       setLoadingPrice(false);
@@ -232,6 +260,9 @@ export default function AdEdit() {
   const applyDescription = () => {
     if (aiDescription) {
       form.setFieldValue('description', aiDescription);
+      lastAppliedAiTextRef.current = aiDescription;
+      setIsAiDescription(true);
+      setAiFlag(id!, true);
       setAiDescription(null);
       handleValuesChange();
     }
@@ -250,9 +281,9 @@ export default function AdEdit() {
 
   if (isLoading) {
     return (
-      <div style={{ textAlign: 'center', padding: 48 }}>
-        <Spin size="large" />
-      </div>
+      <Card>
+        <Skeleton active paragraph={{ rows: 8 }} />
+      </Card>
     );
   }
 
@@ -327,11 +358,26 @@ export default function AdEdit() {
               <Divider>Характеристики</Divider>
               {renderCategoryFields(category)}
 
-              <Form.Item name="description" label="Описание">
+              <Form.Item
+                name="description"
+                label={
+                  <Space size={8}>
+                    <span>Описание</span>
+                    {isAiDescription && (
+                      <Tag color="purple" icon={<RobotOutlined />}>
+                        Сгенерировано AI
+                      </Tag>
+                    )}
+                  </Space>
+                }
+              >
                 <Input.TextArea rows={4} maxLength={3000} showCount />
               </Form.Item>
 
-              <Space>
+              <Divider>Фотографии</Divider>
+              <PhotoUploader itemId={id!} />
+
+              <Space style={{ marginTop: 24 }}>
                 <Button
                   type="primary"
                   htmlType="submit"
@@ -366,19 +412,21 @@ export default function AdEdit() {
                 {descriptionValue ? 'Улучшить описание' : 'Придумать описание'}
               </Button>
 
-              {aiDescription && (
+              {(aiDescription !== null) && (
                 <Card size="small" style={{ background: '#f6ffed' }}>
-                  <Typography.Paragraph style={{ marginBottom: 8 }}>
-                    {aiDescription}
+                  <Typography.Paragraph style={{ marginBottom: 8, whiteSpace: 'pre-wrap' }}>
+                    {aiDescription || (loadingDescription ? '…' : '')}
                   </Typography.Paragraph>
-                  <Button
-                    type="primary"
-                    size="small"
-                    icon={<CheckOutlined />}
-                    onClick={applyDescription}
-                  >
-                    Применить
-                  </Button>
+                  {!loadingDescription && aiDescription && (
+                    <Button
+                      type="primary"
+                      size="small"
+                      icon={<CheckOutlined />}
+                      onClick={applyDescription}
+                    >
+                      Применить
+                    </Button>
+                  )}
                 </Card>
               )}
 
@@ -393,19 +441,22 @@ export default function AdEdit() {
                 Узнать рыночную цену
               </Button>
 
-              {aiPrice && (
+              {aiPrice !== null && (
                 <Card size="small" style={{ background: '#e6f7ff' }}>
                   <Typography.Paragraph style={{ marginBottom: 8 }}>
-                    Рекомендуемая цена: <strong>{aiPrice} ₽</strong>
+                    Рекомендуемая цена:{' '}
+                    <strong>{aiPrice || (loadingPrice ? '…' : '')} ₽</strong>
                   </Typography.Paragraph>
-                  <Button
-                    type="primary"
-                    size="small"
-                    icon={<CheckOutlined />}
-                    onClick={applyPrice}
-                  >
-                    Применить
-                  </Button>
+                  {!loadingPrice && aiPrice && (
+                    <Button
+                      type="primary"
+                      size="small"
+                      icon={<CheckOutlined />}
+                      onClick={applyPrice}
+                    >
+                      Применить
+                    </Button>
+                  )}
                 </Card>
               )}
             </Space>

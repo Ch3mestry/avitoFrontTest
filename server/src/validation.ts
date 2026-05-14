@@ -87,3 +87,5 @@ export const ItemUpdateInSchema = z
       }),
     ]),
   );
+
+export const ItemCreateInSchema = ItemUpdateInSchema;

@@ -1,13 +1,20 @@
 {
-  "name": "client",
+  "name": "@avito/client",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
+  "description": "Личный кабинет продавца — SPA на React 19 + TypeScript с интеграцией LLM-ассистента.",
   "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -b --noEmit",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write \"src/**/*.{ts,tsx,css,json}\""
   },
   "dependencies": {
     "@ant-design/icons": "^6.1.1",

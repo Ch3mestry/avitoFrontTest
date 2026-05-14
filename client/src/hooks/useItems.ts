@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { fetchItems, fetchItem, updateItem } from '../api/items';
-import type { ItemsQueryParams, ItemUpdatePayload } from '../types';
+import { createItem, deleteItem, fetchItem, fetchItems, updateItem } from '../api/items';
+import type { ItemCreatePayload, ItemsQueryParams, ItemUpdatePayload } from '../types';
 
 const PAGE_SIZE = 10;
 
@@ -35,6 +35,29 @@ export function useUpdateItem(id: number) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['item', id] });
       queryClient.invalidateQueries({ queryKey: ['items'] });
+    },
+  });
+}
+
+export function useCreateItem() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (payload: ItemCreatePayload) => createItem(payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['items'] });
+    },
+  });
+}
+
+export function useDeleteItem() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: number) => deleteItem(id),
+    onSuccess: (_data, id) => {
+      queryClient.invalidateQueries({ queryKey: ['items'] });
+      queryClient.removeQueries({ queryKey: ['item', id] });
     },
   });
 }

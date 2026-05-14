@@ -5,18 +5,27 @@ import {
   Descriptions,
   Tag,
   Alert,
-  Spin,
+  Skeleton,
   Space,
   Breadcrumb,
   Card,
   Row,
   Col,
+  Modal,
+  message,
+  Divider,
 } from 'antd';
-import { EditOutlined, ArrowLeftOutlined, WarningOutlined } from '@ant-design/icons';
+import {
+  EditOutlined,
+  ArrowLeftOutlined,
+  WarningOutlined,
+  DeleteOutlined,
+} from '@ant-design/icons';
 import dayjs from 'dayjs';
-import { useItem } from '../../hooks/useItems';
+import { useDeleteItem, useItem } from '../../hooks/useItems';
 import { CATEGORY_LABELS } from '../../types';
 import type { AutoParams, ElectronicsParams, RealEstateParams, Category } from '../../types';
+import PhotoUploader from '../../components/PhotoUploader';
 
 const TRANSMISSION_LABELS: Record<string, string> = {
   automatic: 'Автоматическая',
@@ -94,12 +103,15 @@ export default function AdView() {
   const navigate = useNavigate();
   const numericId = Number(id);
   const { data: item, isLoading, isError, error } = useItem(numericId);
+  const deleteMutation = useDeleteItem();
+  const [modal, modalContextHolder] = Modal.useModal();
+  const [messageApi, messageContextHolder] = message.useMessage();
 
   if (isLoading) {
     return (
-      <div style={{ textAlign: 'center', padding: 48 }}>
-        <Spin size="large" />
-      </div>
+      <Card>
+        <Skeleton active paragraph={{ rows: 8 }} />
+      </Card>
     );
   }
 
@@ -113,6 +125,25 @@ export default function AdView() {
     );
   }
 
+  const handleDelete = () => {
+    modal.confirm({
+      title: 'Удалить объявление?',
+      content: `Объявление «${item.title}» будет удалено без возможности восстановления.`,
+      okText: 'Удалить',
+      okButtonProps: { danger: true },
+      cancelText: 'Отмена',
+      onOk: async () => {
+        try {
+          await deleteMutation.mutateAsync(numericId);
+          messageApi.success('Объявление удалено');
+          navigate('/ads');
+        } catch {
+          messageApi.error('Не удалось удалить');
+        }
+      },
+    });
+  };
+
   const emptyFields = getEmptyFields(
     item as unknown as { description?: string; params: Record<string, unknown> },
   );
@@ -123,6 +154,8 @@ export default function AdView() {
 
   return (
     <div>
+      {modalContextHolder}
+      {messageContextHolder}
       <Breadcrumb
         style={{ marginBottom: 16 }}
         items={[
@@ -149,6 +182,8 @@ export default function AdView() {
                   Опубликовано: {dayjs(item.createdAt).format('DD.MM.YYYY')}
                 </Typography.Text>
               </div>
+
+              <PhotoUploader itemId={String(item.id)} readOnly />
 
               {emptyFields.length > 0 && (
                 <Alert
@@ -177,7 +212,9 @@ export default function AdView() {
                 </div>
               )}
 
-              <Space>
+              <Divider style={{ margin: '8px 0' }} />
+
+              <Space wrap>
                 <Button
                   type="primary"
                   icon={<EditOutlined />}
@@ -187,6 +224,14 @@ export default function AdView() {
                 </Button>
                 <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/ads')}>
                   К списку
+                </Button>
+                <Button
+                  danger
+                  icon={<DeleteOutlined />}
+                  onClick={handleDelete}
+                  loading={deleteMutation.isPending}
+                >
+                  Удалить
                 </Button>
               </Space>
             </Space>
